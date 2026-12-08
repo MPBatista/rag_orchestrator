@@ -1,12 +1,11 @@
 import logging
 import os
 import tempfile
-
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import Request, UploadFile, File, Form, HTTPException, FastAPI
 from pydantic import BaseModel, Field
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from app.ingestion.pipeline import ingest_folder, ingest_text, ingest_text_content
-from app.retrieval.retrieve import retrieve
+from app.retrieval.retrieve import retrieve, get_total_chunks  # Ajuste o caminho se colocou em pipeline.py
 from app.retrieval.rerank import rerank
 from app.chat.chat import generate_answer
 from app.chat.schemas import ChatRequest
@@ -39,49 +38,69 @@ app = FastAPI(
 )
 
 # ---------------------------------------------------------
-# INGEST DO ORQUESTRADOR + BACKENDS
+# INGEST UNIFICADO (JSON + UPLOAD DE ARQUIVO)
 # ---------------------------------------------------------
 @app.post("/ingest")
-def ingest(req: dict):
-    if "folder" in req:
-        return {"ingested_chunks": ingest_folder(req["folder"])}
+async def ingest(
+    request: Request,
+    file: Optional[UploadFile] = File(None),
+    text: Optional[str] = Form(None),
+    folder: Optional[str] = Form(None),
+):
+    content_type = request.headers.get("content-type", "")
 
-    if "text" in req:
-        return {"ingested_chunks": ingest_text(req["text"])}
+    # 1. Caso a requisição seja JSON (application/json)
+    if "application/json" in content_type:
+        try:
+            data = await request.json()
+        except Exception:
+            raise HTTPException(400, "JSON inválido")
 
-    raise HTTPException(400, "Envoie 'folder' ou 'text'")
+        if "folder" in data:
+            return {"ingested_chunks": ingest_folder(data["folder"])}
 
-@app.post("/ingest_text")
-def ingest_text_endpoint(req: IngestTextRequest):
-    return ingest_text_content(req.text, source="text_input")
+        if "text" in data:
+            # Mantém compatibilidade com a lógica do antigo /ingest_text
+            return ingest_text_content(data["text"], source="text_input")
 
-@app.post("/ingest_file")
-async def ingest_file(file: UploadFile = File(...)):
-    content = await file.read()
-    if not content:
-        raise HTTPException(400, "Arquivo vazio")
+        raise HTTPException(400, "Envie 'folder' ou 'text' no JSON")
 
-    # Salva o upload num arquivo temporário com a extensão correta
-    # (load_file precisa de um CAMINHO real, não do nome do arquivo)
-    suffix = os.path.splitext(file.filename or "")[1].lower()
-    tmp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-            tmp.write(content)
-            tmp_path = tmp.name
-        text = load_file(tmp_path)
-        if not text or not text.strip():
-            raise HTTPException(400, f"Nenhum texto extraível de '{file.filename}'")
-        result = ingest_text_content(text, source=file.filename)
-        return {"filename": file.filename, **result}
-    except HTTPException:
-        raise
-    except Exception:
-        logger.exception("ingest_file falhou para %s", file.filename)
-        raise HTTPException(500, f"Falha ao processar '{file.filename}'")
-    finally:
-        if tmp_path:
-            os.unlink(tmp_path)
+    # 2. Caso a requisição seja Multipart / Form-Data (Upload de arquivo ou form fields)
+    if "multipart/form-data" in content_type or "application/x-www-form-urlencoded" in content_type:
+        if file:
+            content = await file.read()
+            if not content:
+                raise HTTPException(400, "Arquivo vazio")
+
+            suffix = os.path.splitext(file.filename or "")[1].lower()
+            tmp_path = None
+            try:
+                with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+                    tmp.write(content)
+                    tmp_path = tmp.name
+
+                extracted_text = load_file(tmp_path)
+                if not extracted_text or not extracted_text.strip():
+                    raise HTTPException(400, f"Nenhum texto extraível de '{file.filename}'")
+
+                result = ingest_text_content(extracted_text, source=file.filename)
+                return {"filename": file.filename, **result}
+            except HTTPException:
+                raise
+            except Exception:
+                logger.exception("ingest falhou ao processar arquivo %s", file.filename)
+                raise HTTPException(500, f"Falha ao processar '{file.filename}'")
+            finally:
+                if tmp_path and os.path.exists(tmp_path):
+                    os.unlink(tmp_path)
+
+        # Caso enviem text ou folder via Form-Data em vez de JSON
+        if folder:
+            return {"ingested_chunks": ingest_folder(folder)}
+        if text:
+            return ingest_text_content(text, source="text_input")
+
+    raise HTTPException(400, "Envie um arquivo via multipart/form-data ou 'folder'/'text' via JSON.")
 
 # ---------------------------------------------------------
 # QUERY DO ORQUESTRADOR + BACKENDS
@@ -196,3 +215,54 @@ def direct_chat(model: str, body: ChatRequest) -> Dict[str, Any]:
             status_code=502,
             detail=f"Erro ao chamar modelo '{model}': {str(e)}"
         )
+
+# ---------------------------------------------------------
+# ENDPOINT PRINCIPAL DE CHAT (COM FALLBACK)
+# ---------------------------------------------------------
+@app.post("/chat")
+def chat(req: ChatRequest):
+    result = generate_answer(
+        question=req.question,
+        model=req.model,
+        context=req.context,
+        temperature=req.temperature,
+        max_tokens=req.max_tokens
+    )
+    return result
+
+# ---------------------------------------------------------
+# ENDPOINT DE ESTATÍSTICAS E STATUS DO ORQUESTRADOR
+# ---------------------------------------------------------
+@app.get("/stats")
+def get_stats():
+    try:
+        # 1. Testa a conexão com o ChromaDB e pega a contagem de chunks
+        try:
+            total_chunks = get_total_chunks()
+            vector_db_status = "connected"
+        except Exception as db_err:
+            logger.warning(f"Falha ao conectar no ChromaDB: {db_err}")
+            total_chunks = 0
+            vector_db_status = "disconnected"
+
+        # 2. Executa o healthcheck real dos modelos/backends que você já tem no settings.py
+        models_health = healthcheck_all()
+
+        # 3. Monta a resposta com os dados reais do seu projeto
+        return {
+            "status": "ok" if vector_db_status == "connected" else "degraded",
+            "knowledge_base": {
+                "vector_db": vector_db_status,
+                "total_chunks": total_chunks,
+            },
+            "models": {
+                "configured": LLM_MODELS,
+                "fallback_order": FALLBACK_ORDER,
+                "health": models_health
+            }
+        }
+
+    except Exception as e:
+        logger.exception("Erro ao coletar estatísticas em /stats")
+        raise HTTPException(status_code=500, detail=f"Erro ao obter estatísticas: {str(e)}")
+

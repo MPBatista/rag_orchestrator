@@ -59,3 +59,9 @@ def retrieve(query: str, k: int = 10) -> list[str]:
             flat_docs.append(d)
 
     return flat_docs
+
+# ---------------------------------------------------------
+# Função
+# ---------------------------------------------------------
+def get_total_chunks() -> int:
+    return collection.count()
