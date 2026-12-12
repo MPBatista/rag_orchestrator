@@ -1,3 +1,4 @@
+import os
 from app.retrieval.retrieve import normalize_context
 import requests
 from app.settings import (
@@ -76,6 +77,20 @@ def generate_llm_answer(model_name: str, question: str, context: str):
 # =========================================================
 # CALL MODEL CONFIG
 # =========================================================
+def _get_model_api_key(model_name: str) -> str:
+    """
+    Busca a chave de API correspondente ao modelo nas variáveis de ambiente.
+    Ex: para 'main_llm', procura MAIN_LLM_API_KEY (ou fallback para STRATA_API_KEY / LLM_API_KEY).
+    """
+    specific_key = os.getenv(f"{model_name.upper()}_API_KEY", "").strip()
+    if specific_key:
+        return specific_key
+
+    if model_name == "main_llm":
+        return os.getenv("STRATA_API_KEY", os.getenv("LLM_API_KEY", "")).strip()
+
+    return os.getenv("LLM_API_KEY", "").strip()
+
 def _call_model(model_name: str, question: str, context: str) -> str:
     """
     Chama um backend específico (sem fallback).
@@ -98,6 +113,11 @@ def _call_model(model_name: str, question: str, context: str) -> str:
     url = get_model_url(model_name)
     active_model_id = _resolve_model_id(url)
 
+    headers = {"Content-Type": "application/json"}
+    api_key = _get_model_api_key(model_name)
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
     payload = {
         "model": active_model_id,
         "messages": [
@@ -111,8 +131,12 @@ def _call_model(model_name: str, question: str, context: str) -> str:
     logger.info(f"Chamando modelo '{active_model_id}' ({model_name}) em {url}")
     logger.warning("PAYLOAD ENVIADO AO MODELO:\n" + str(payload))
 
-    # CORREÇÃO: Aumentado timeout para 180 segundos para suportar processamento de contextos longos em CPU
-    r = requests.post(f"{url}/v1/chat/completions", json=payload, timeout=180.0)
+    r = requests.post(
+        f"{url}/v1/chat/completions",
+        headers=headers,
+        json=payload,
+        timeout=180.0
+    )
     r.raise_for_status()
     data = r.json()
 

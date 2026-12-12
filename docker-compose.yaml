@@ -28,10 +28,6 @@ services:
   # ---------------------------------------------------------
   rag_orchestrator:
     build: .
-#    build:
-#      context: ./rag_orchestrator
-#      context: .
-#      dockerfile: Dockerfile
     container_name: rag_orchestrator_container
     restart: unless-stopped
     networks:
@@ -40,9 +36,13 @@ services:
       - "9000:9000"
     environment:
       - HF_TOKEN=${HF_TOKEN}
-      - LLAMA_SERVER_URL=http://llama-server:8080
-      - VLLM_SERVER_URL=http://vllm-server:8000
+      - MAIN_LLM_URL=http://strata-server:8006
+      - MAIN_LLM_API_KEY=EMPTY
+      - AUXILIARY_LLM_URL=http://llama-server:8002
       - CHROMADB_URL=http://chromadb:8000
+      - EMBEDDING_MODEL_PATH=/models/all-MiniLM-L6-v2
+      - HF_HUB_OFFLINE=1
+      - TRANSFORMERS_OFFLINE=1
     depends_on:
 #      - llama_cpp
       - chromadb
@@ -53,6 +53,7 @@ services:
             - capabilities: [gpu]
     volumes:
       - /media/ia/documents:/documents
+      - /media/models/sentence-transformers/all-MiniLM-L6-v2:/models/all-MiniLM-L6-v2:ro
 #    command: ["uvicorn", "rag_orchestrator:app", "--host", "0.0.0.0", "--port", "9000"]
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "9000"]
 

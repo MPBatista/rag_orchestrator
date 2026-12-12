@@ -20,17 +20,19 @@ logger = logging.getLogger("RAG-Healthcheck")
 # LLM ENDPOINTS — MULTI-MODEL + FALLBACK
 # =========================================================
 
-LLAMA_CPP_URL  = os.getenv("LLAMA_CPP_URL",  "http://llama-server:8080")
-VLLM_URL  = os.getenv("VLLM_URL",  "http://vllm-server:8000")
+MAIN_LLM_URL = os.getenv("MAIN_LLM_URL",  "http://strata-server:8006")
+MAIN_LLM_API_KEY = os.getenv("MAIN_LLM_API_KEY", "")
+
+AUXILIARY_LLM_URL = os.getenv("AUXILIARY_LLM_URL",  "http://llama-server:8080")
 
 LLM_MODELS = {
-    "vllm":  VLLM_URL,
-    "llama_cpp": LLAMA_CPP_URL
+    "main_llm": MAIN_LLM_URL,
+    "auxiliary_llm": AUXILIARY_LLM_URL
 }
 
 FALLBACK_ORDER = [
-    "vllm",
-    "llama_cpp"
+    "main_llm",
+    "auxiliary_llm"
 ]
 
 # =========================================================
@@ -120,10 +122,23 @@ client = chromadb.HttpClient(host=chroma_host, port=chroma_port)
 # =========================================================
 # Embeddings CPU
 # =========================================================
-embedder = SentenceTransformer(
-    "sentence-transformers/all-MiniLM-L6-v2",
-    device="cpu"
+
+EMBEDDING_MODEL_PATH = os.getenv(
+    "EMBEDDING_MODEL_PATH",
+    "/models/all-MiniLM-L6-v2"  # Caminho interno no contêiner
 )
+
+embedder = SentenceTransformer(
+    EMBEDDING_MODEL_PATH,
+    device="cpu",
+    local_files_only=True  # Impede qualquer tentativa de conexão externa
+)
+
+# Busca o embeding do huggingface
+#embedder = SentenceTransformer(
+#    "sentence-transformers/all-MiniLM-L6-v2",
+#    device="cpu"
+#)
 
 class CPUEmbedder:
     def __init__(self, model):
