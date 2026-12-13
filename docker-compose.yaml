@@ -38,7 +38,7 @@ services:
       - HF_TOKEN=${HF_TOKEN}
       - MAIN_LLM_URL=http://strata-server:8006
       - MAIN_LLM_API_KEY=EMPTY
-      - AUXILIARY_LLM_URL=http://llama-server:8002
+      - AUXILIARY_LLM_URL=http://llama-server:8080
       - CHROMADB_URL=http://chromadb:8000
       - EMBEDDING_MODEL_PATH=/models/all-MiniLM-L6-v2
       - HF_HUB_OFFLINE=1
