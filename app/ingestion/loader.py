@@ -12,7 +12,7 @@ import unicodedata
 # extensões suportadas
 VALID_EXTENSIONS = {
     ".txt", ".md", ".markdown", ".pdf", ".docx",
-    ".html", ".htm", ".csv", ".json", ".epub", ".pptx"
+    ".html", ".htm", ".csv", ".json", ".epub", ".pptx", ".xlsx"
 }
 
 
@@ -156,6 +156,33 @@ def load_pptx(path: str) -> str:
 # =========================================================
 # 🧠 DISPATCHER
 # =========================================================
+def load_xlsx(path: str) -> str:
+    """Extrai texto de planilhas .xlsx, uma secao por aba."""
+    try:
+        import openpyxl
+    except ImportError:
+        print(f"[loader] openpyxl nao instalado; pulando {path}")
+        return ""
+    try:
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    except Exception as e:
+        print(f"[loader] Erro ao abrir XLSX {path}: {e}")
+        return ""
+    parts = []
+    try:
+        for ws in wb.worksheets:
+            lines = []
+            for row in ws.iter_rows(values_only=True):
+                cells = [str(c).strip() for c in row if c is not None and str(c).strip()]
+                if cells:
+                    lines.append(" | ".join(cells))
+            if lines:
+                parts.append(f"[Aba: {ws.title}]\n" + "\n".join(lines))
+    finally:
+        wb.close()
+    return "\n\n".join(parts)
+
+
 def load_file(path: str) -> str:
     ext = os.path.splitext(path)[1].lower()
 
@@ -180,6 +207,9 @@ def load_file(path: str) -> str:
     if ext == ".pptx":
         return load_pptx(path)
 
+    if ext == ".xlsx":
+        return load_xlsx(path)
+
     return ""
 
 
@@ -198,7 +228,7 @@ def load_documents_recursive(folder):
                 print(f"[loader] Ignorando {path} (extensão não suportada)")
                 continue
 
-            if is_binary_file(path) and ext not in {".pdf", ".docx", ".epub", ".pptx"}:
+            if is_binary_file(path) and ext not in {".pdf", ".docx", ".epub", ".pptx", ".xlsx"}:
                 print(f"[loader] Ignorando {path} (binário)")
                 continue
 
