@@ -128,9 +128,15 @@ EMBEDDING_MODEL_PATH = os.getenv(
     "/models/all-MiniLM-L6-v2"  # Caminho interno no contêiner
 )
 
+try:
+    import torch as _torch
+    _embed_device = "cuda" if _torch.cuda.is_available() else "cpu"
+except Exception:
+    _embed_device = "cpu"
+
 embedder = SentenceTransformer(
     EMBEDDING_MODEL_PATH,
-    device="cpu",
+    device=_embed_device,
     local_files_only=True  # Impede qualquer tentativa de conexão externa
 )
 

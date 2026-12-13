@@ -123,7 +123,7 @@ def _call_model(model_name: str, question: str, context: str) -> str:
         "messages": [
             {"role": "user", "content": prompt}
         ],
-        "max_tokens": 512,
+        "max_tokens": 8192,
         "temperature": 0.2,
         "stream": False
     }
