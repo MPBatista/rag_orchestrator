@@ -23,17 +23,20 @@ logger = logging.getLogger("RAG-Healthcheck")
 MAIN_LLM_URL = os.getenv("MAIN_LLM_URL",  "http://strata-server:8006")
 MAIN_LLM_API_KEY = os.getenv("MAIN_LLM_API_KEY", "")
 
-AUXILIARY_LLM_URL = os.getenv("AUXILIARY_LLM_URL",  "http://llama-server:8080")
+AUXILIARY_LLM_URL = os.getenv("AUXILIARY_LLM_URL", "")
 
 LLM_MODELS = {
-    "main_llm": MAIN_LLM_URL,
-    "auxiliary_llm": AUXILIARY_LLM_URL
+    "main_llm": MAIN_LLM_URL
 }
 
 FALLBACK_ORDER = [
-    "main_llm",
-    "auxiliary_llm"
+    "main_llm"
 ]
+
+# llama.cpp desabilitado: auxiliary_llm só existe se AUXILIARY_LLM_URL for definido no env.
+if AUXILIARY_LLM_URL:
+    LLM_MODELS["auxiliary_llm"] = AUXILIARY_LLM_URL
+    FALLBACK_ORDER.append("auxiliary_llm")
 
 # =========================================================
 # GET MODEL URL
