@@ -51,7 +51,7 @@ class BM25Index:
         logger.info("Construindo índice BM25...")
         all_ids = []
         all_docs = []
-        
+
         # Paginar por lotes de 5000 para não estourar memória/SQLite
         batch_size = 5000
         offset = 0
@@ -77,7 +77,13 @@ class BM25Index:
             self._ids = all_ids
             self._texts = all_docs
             self._tokenized = [_tokenize(d) for d in all_docs]
-            
+
+            if not self._tokenized or not any(self._tokenized):
+                self._bm25 = None
+                self._dirty = False
+                logger.info("Índice BM25 vazio: nenhum chunk tokenizado disponível.")
+                return 0
+
             # Construir objeto BM25
             try:
                 from rank_bm25 import BM25Okapi
@@ -85,9 +91,9 @@ class BM25Index:
             except ImportError:
                 logger.warning("rank_bm25 não instalado; índice léxico desativado.")
                 self._bm25 = None
-            
+
             self._dirty = False
-        
+
         logger.info(f"Índice BM25 construído: {len(all_ids)} chunks.")
         return len(all_ids)
 

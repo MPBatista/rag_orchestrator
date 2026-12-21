@@ -13,6 +13,7 @@ services:
     image: ghcr.io/chroma-core/chroma:latest
     container_name: chromadb_container
     restart: unless-stopped
+    cpuset: "18-35,54-71"
     networks:
       - ai_net
     ports:
@@ -30,6 +31,7 @@ services:
     build: .
     container_name: rag_orchestrator_container
     restart: unless-stopped
+    cpuset: "18-35,54-71"
     networks:
       - ai_net
     ports:
@@ -46,11 +48,11 @@ services:
     depends_on:
 #      - llama_cpp
       - chromadb
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - capabilities: [gpu]
+#    deploy:
+#      resources:
+#        reservations:
+#          devices:
+#            - capabilities: [gpu]
     volumes:
       - /media/ia/documents:/documents
       - /media/models/sentence-transformers/all-MiniLM-L6-v2:/models/all-MiniLM-L6-v2:ro
