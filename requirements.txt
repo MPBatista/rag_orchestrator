@@ -16,3 +16,4 @@ python-multipart
 rank_bm25
 pymupdf
 openpyxl
+striprtf

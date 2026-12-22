@@ -12,7 +12,8 @@ import unicodedata
 # extensões suportadas
 VALID_EXTENSIONS = {
     ".txt", ".md", ".markdown", ".pdf", ".docx",
-    ".html", ".htm", ".csv", ".json", ".epub", ".pptx", ".xlsx"
+    ".html", ".htm", ".csv", ".json", ".epub", ".pptx", ".xlsx",
+    ".rtf"
 }
 
 
@@ -153,6 +154,36 @@ def load_pptx(path: str) -> str:
         return ""
 
 
+def load_rtf(path: str) -> str:
+    """Extrai texto de arquivos RTF (Rich Text Format) via striprtf."""
+    # guarda: RTF genuino comeca com {\rtf — descarta lixo binario disfarçado (._*)
+    try:
+        with open(path, "rb") as fp:
+            head = fp.read(16)
+        if not head.lstrip().lower().startswith(b"{\\rtf"):
+            print(f"[loader] {path} não parece RTF válido — pulando")
+            return ""
+    except OSError as e:
+        print(f"[loader] Erro ao abrir RTF {path}: {e}")
+        return ""
+    try:
+        from striprtf.striprtf import rtf_to_text
+    except ImportError:
+        print(f"[loader] striprtf nao instalado; pulando {path}")
+        return ""
+    try:
+        with open(path, "rb") as fp:
+            raw_bytes = fp.read()
+        try:
+            raw = raw_bytes.decode("utf-8")
+        except UnicodeDecodeError:
+            raw = raw_bytes.decode("cp1252", errors="ignore")
+        return rtf_to_text(raw, errors="ignore")
+    except Exception as e:
+        print(f"[loader] Erro ao ler RTF {path}: {e}")
+        return ""
+
+
 # =========================================================
 # 🧠 DISPATCHER
 # =========================================================
@@ -210,6 +241,9 @@ def load_file(path: str) -> str:
     if ext == ".xlsx":
         return load_xlsx(path)
 
+    if ext == ".rtf":
+        return load_rtf(path)
+
     return ""
 
 
@@ -228,7 +262,7 @@ def load_documents_recursive(folder):
                 print(f"[loader] Ignorando {path} (extensão não suportada)")
                 continue
 
-            if is_binary_file(path) and ext not in {".pdf", ".docx", ".epub", ".pptx", ".xlsx"}:
+            if is_binary_file(path) and ext not in {".pdf", ".docx", ".epub", ".pptx", ".xlsx", ".rtf"}:
                 print(f"[loader] Ignorando {path} (binário)")
                 continue
 
