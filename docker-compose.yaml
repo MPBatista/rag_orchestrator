@@ -54,7 +54,7 @@ services:
 #          devices:
 #            - capabilities: [gpu]
     volumes:
-      - /media/ia/documents:/documents
+      - /media/arcturus_backup/rag_documents:/documents
       - /media/models/sentence-transformers/all-MiniLM-L6-v2:/models/all-MiniLM-L6-v2:ro
       - /media/models/sentence-transformers/bge-reranker-v2-m3:/models/bge-reranker-base:ro
 #    command: ["uvicorn", "rag_orchestrator:app", "--host", "0.0.0.0", "--port", "9000"]
